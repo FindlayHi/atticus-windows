@@ -76,6 +76,7 @@ sealed class SettingsWindow : PageWindow
         if (k == "paused" && v is true) Program.Box.Close(false);
         if (k == "safe") Program.Box.js("mode", v is true);
         if (k == "speechModel") _ = Program.Speech.Load();
+        if (k is "wake" or "paused") Wake.Apply();
         if (k == "login") Startup(v is true);
     }
 

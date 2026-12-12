@@ -275,6 +275,7 @@ addEventListener('DOMContentLoaded', () => {
         Stop(ref aheadItem); DropAhead();
         Py.Stop(proc); proc = null; askFile = "";
         busy = false;
+        Wake.ArmedUntil = default;   // Esc, close or a new request ends the wake word's follow-up window
     }
 
     void Dismiss()   // the shortcut again before anything happened: say so, then go
@@ -328,6 +329,7 @@ addEventListener('DOMContentLoaded', () => {
     public void Start()
     {
         if (Prefs.Bool("paused")) return;
+        Wake.ArmedUntil = default;
         Voice.Shush();
         if (listening) { Dismiss(); return; }
         if (busy) { Cancel(); return; }
@@ -373,7 +375,7 @@ addEventListener('DOMContentLoaded', () => {
     }
 
     // Words Whisper should expect: the user's app names plus a few of the user's own (free, on this PC).
-    static string Hints()
+    public static string Hints()   // also the wake word's (Wake.cs)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var words = new List<string> { "Atticus", "Chrome", "VS Code", "Spotify", "Notepad" };
@@ -485,6 +487,17 @@ addEventListener('DOMContentLoaded', () => {
         var t = speech.Stop();
         t.ContinueWith(r => BeginInvoke(() => once(r.IsCompletedSuccessfully ? r.Result : null)));
         After(8, () => { if (g == stops) { speech.Cancel(); once(null); } });   // a final pass that hangs: offer the words for review
+    }
+
+    // The wake word (Wake.cs): run the words said with it; said alone, show the box while Wake.cs takes the next words.
+    public void Woke(string rest)
+    {
+        if (Prefs.Bool("paused") || busy || listening || Voice.Speaking) return;   // never cut into a request or an answer
+        fresh = false;
+        Sound.Cue("soundStart");
+        Wake.ArmedUntil = rest == "" ? DateTime.Now.AddSeconds(6) : default;
+        if (rest != "") { Typed(rest); return; }
+        js("listen"); ShowBox(); js("shortcut", "Say your request"); Hide(8);
     }
 
     void Typed(string t, bool keep = false)   // the typing box (keep: it stays open for the next one)

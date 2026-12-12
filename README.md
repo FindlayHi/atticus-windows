@@ -66,6 +66,8 @@ Click any answer to copy it. **Try again** under the latest answer redoes it (an
 
 Your words appear live while you talk. When you let go, Whisper reads the whole recording once more, and that final text is what Atticus acts on: AI tools and learned shortcuts wait for it. Simple commands can run mid-sentence with Instant commands and Act while I'm talking on (Settings → Intelligence).
 
+**Hey Atticus** (Settings → General, off by default) starts without keys: say “Hey Atticus, open Chrome”, or “Hey Atticus”, wait for the sound, then your request. The mic stays on while it's on; the same Whisper model reads it on your PC.
+
 </details>
 
 ## Install
