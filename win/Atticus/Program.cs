@@ -25,6 +25,9 @@ static class Program
             Check(Overlay.TranscriptKey("search a b") != Overlay.TranscriptKey("search ab"));
             Check(Speech.Clean(" [BLANK_AUDIO] Open notepad. ") == "Open notepad." && Speech.Clean("Thank you.") == "");
             Check(Hooks.Label(0x20, 3) == "Ctrl+Alt+Space" && Hooks.Label(0x71, 0) == "F2");
+            Check(Wake.Match("Hey Atticus, open Chrome.", "atticus") == (true, "open Chrome.") && Wake.Match("Hey, Atticus.", "atticus") == (true, "") && Wake.Match("Atticus.", "atticus") == (true, ""));
+            Check(Wake.Match("Okay Addicus. What time is it?", "atticus|addicus") == (true, "What time is it?") && Wake.Match("High Atticus. Play music.", "atticus") == (true, "Play music."));
+            Check(!Wake.Match("Atticus Finch said hi.", "atticus").fired && !Wake.Match("I read about Atticus.", "atticus").fired && !Wake.Match("Hey, a ticket.", "atticus").fired && !Wake.Match("Hey Marcus.", "atticus").fired);
             Console.WriteLine("native selftest ok"); return;
         }
         if (args.Length >= 2 && args[0] == "--text") Environment.Exit(WindowText.Run(args[1], args.Length > 2 ? args[2] : ""));
@@ -38,6 +41,12 @@ static class Program
             var t0 = DateTime.Now;
             Console.WriteLine(Speech.TranscribeOnce(all.ToArray()).Result + $"  [{(DateTime.Now - t0).TotalSeconds:0.00} s]");
             return;
+        }
+        if (args.Length is 2 or 3 && args[0] == "--wake")   // diagnostics: a WAV, or N seconds of the live mic (saved to args[2]), through the wake word
+        {
+            Speech.Load().Wait();
+            if (!Speech.Ready) { Console.Error.WriteLine("no speech model: " + Paths.Model + " " + Speech.Error); Environment.Exit(1); }
+            Environment.Exit(Wake.Diagnose(args[1], args.Length == 3 ? args[2] : null) > 0 ? 0 : 2);
         }
         using var one = new Mutex(true, @"Local\Atticus", out var first);
         if (!first) { Send("open"); return; }   // already running: it shows Settings (or setup)
@@ -67,6 +76,7 @@ static class Program
         await Box.Init();
         Hooks.Install();
         _ = Speech.Load();
+        Wake.Apply();
         Listen();
         Updater.Schedule();
         if (!Prefs.Bool("onboarded") || !File.Exists(Paths.Model)) Onboarding.Open();

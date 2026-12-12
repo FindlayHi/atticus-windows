@@ -64,6 +64,20 @@ sealed class Speech
         catch { return WaveIn.DeviceCount > 0; }
     }
 
+    // The mic the user talks into: Windows' default communications mic (a headset while one is connected), as a WinMM
+    // device number. Device 0 can be a laptop's built-in mic even with earbuds in, and it hears nothing of the user then.
+    public static int MicNumber()
+    {
+        try
+        {
+            using var en = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+            var name = en.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Capture, NAudio.CoreAudioApi.Role.Communications).FriendlyName;
+            for (int i = 0; i < WaveIn.DeviceCount; i++) if (name.StartsWith(WaveIn.GetCapabilities(i).ProductName)) return i;   // WinMM names stop at 31 characters
+        }
+        catch { }
+        return 0;
+    }
+
     // onLevel: 0..1 loudness, onWords: the words so far. Both arrive on the UI thread.
     public string Start(Action<double> onLevel, Action<string> onWords)
     {
@@ -72,7 +86,7 @@ sealed class Speech
         var ui = SynchronizationContext.Current;
         lock (audio) { audio.Clear(); loudest = 0; }
         var me = ++session;
-        mic = new WaveIn { WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 50 };
+        mic = new WaveIn { DeviceNumber = MicNumber(), WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 50 };
         int n = 0;
         mic.DataAvailable += (_, e) =>
         {
@@ -131,13 +145,14 @@ sealed class Speech
         mic?.Dispose(); mic = null;
     }
 
-    public Task<string> TranscribeOnce(float[] a) => Transcribe(a);
+    public Task<string> TranscribeOnce(float[] a, string prompt = null) => Transcribe(a, prompt);   // prompt: a hint for this read (the wake word passes its phrase)
 
-    async Task<string> Transcribe(float[] a)
+    async Task<string> Transcribe(float[] a, string prompt = null)
     {
+        prompt ??= Prompt;
         var b = factory.CreateBuilder().WithLanguage(Prefs.Str("speechModel").EndsWith(".en") ? "en" : "auto")
             .WithThreads(Math.Clamp(Environment.ProcessorCount - 1, 2, 8)).WithNoContext().WithSingleSegment();
-        if (Prompt.Length > 0) b = b.WithPrompt(Prompt);
+        if (prompt.Length > 0) b = b.WithPrompt(prompt);
         await using var p = b.Build();
         var text = new System.Text.StringBuilder();
         await foreach (var seg in p.ProcessAsync(a)) text.Append(seg.Text);
